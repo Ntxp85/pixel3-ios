@@ -1,0 +1,71 @@
+name: build-ios-root
+
+on:
+  workflow_dispatch:
+
+jobs:
+  root:
+    runs-on: macos-15
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install HFS image tool dependency
+        run: |
+          brew install rsync
+
+      - name: Download pinned iPhone X IPSW
+        run: |
+          mkdir -p work/ipsw
+          curl -L --fail --retry 5 \
+            -o work/ipsw/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw \
+            'https://updates.cdn-apple.com/2025FallFCS/fullrestores/122-77006/1158E502-D76D-4226-AA06-ED5E30CD1111/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw'
+
+      - name: Verify IPSW
+        run: |
+          shasum -a 256 work/ipsw/*.ipsw
+          echo 'ece1194f7e233e9109c5790a8d23a4564a10a254e15ec5b09978a343265568fb  work/ipsw/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw' | shasum -a 256 -c -
+
+      - name: Extract iOS root components
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          ipsw = Path('work/ipsw/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw')
+          out = ipsw.parent
+          names = (
+              '087-86698-044.dmg',
+              '087-86593-047.dmg',
+              '087-86715-047.dmg',
+              'Firmware/all_flash/DeviceTree.d22ap.im4p',
+          )
+          with zipfile.ZipFile(ipsw) as z:
+              for name in names:
+                  target = out / Path(name).name
+                  target.write_bytes(z.read(name))
+          PY
+
+      - name: Build HFS+iOS root image
+        run: |
+          mkdir -p work
+          sudo tools/mkiosroot.sh \
+            work/ipsw/087-86698-044.dmg \
+            work/ipsw/087-86593-047.dmg \
+            work/ipsw/087-86715-047.dmg \
+            work/ios-root.img 16g
+          shasum -a 256 work/ios-root.img > work/ios-root.sha256
+
+      - name: Convert root to Android sparse image
+        run: |
+          python3 tools/img2simg.py work/ios-root.img work/ios-root.simg --block 4096
+          shasum -a 256 work/ios-root.simg >> work/ios-root.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixel3-ios-root
+          if-no-files-found: error
+          path: |
+            work/ios-root.simg
+            work/ios-root.sha256
