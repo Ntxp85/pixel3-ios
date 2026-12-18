@@ -10,8 +10,8 @@ partition.
 
 > Experimental bring-up, not a usable phone OS. It **erases Android's user data**, Apple's security model is
 > mostly switched off (permissive AMFI and sandbox, a stand-in keystore), and much is missing. Do not put
-> anything personal on it. No Apple software is stored in this repository: the iOS root is built on your own
-> Mac from Apple's IPSW. Not affiliated with or endorsed by Apple or Google.
+> anything personal on it. No Apple software is stored in this repository; build the iOS root from your own
+> copy of Apple's IPSW. Not affiliated with or endorsed by Apple or Google.
 
 ## What works (2026-10-23)
 
@@ -31,7 +31,8 @@ partition.
 working on the phone), the removable system apps and wallpapers after migration.
 **Known issue:** the power button locks the phone, but the panel is never switched off: it keeps showing
 the last frame (ios-sweet's 0079 display-power patch is the likely fix).
-**Not working yet:** GPU / Metal, Wi-Fi, real battery readings, the RTC (time of day), audio, camera,
+**Not working yet:** GPU / Metal, Wi-Fi (kernel bridge and daemon build are in progress; the radio is not enabled),
+real battery readings, the RTC (time of day), audio, camera,
 Bluetooth, cellular, sensors, Face ID / SEP.
 
 **Why iOS 16:** every iOS for newer iPhones is built for arm64e, which uses ARMv8.3 pointer authentication.
@@ -79,24 +80,38 @@ ABL (Google's bootloader, unlocked)
 | 0115 | iPhone X frame scaled to fit the panel; touch mapped to match |
 | 0117 | Breaks user fault loops caused by stale table-walk entries (the cause of the 8-core boot stalls) |
 | 0119, 0120 | Static battery registered as AppleSmartBattery |
+| Wi-Fi (pinned ios-flame patches) | `/dev/pmem`, generic RPMh access, Apple80211/en0 bridge and WCN3990 daemon build; radio bring-up remains disabled |
 
-## Building and running (macOS)
+## Building and running (WSL + GitHub)
 
 Rough outline; [docs/LOG.md](docs/LOG.md) has the details and the reasons.
 
 1. **Phone:** Pixel 3 with an unlocked bootloader and LineageOS recovery in slot B. Back up first
    (`tools/backup-phone.sh`).
-2. **Kernel:** push to your fork, and the `xnu` workflow builds `kernel.development.sweet` (Xcode 15 on GitHub's
-   macOS runners).
-3. **Payload and shim:** `tools/mkadt.py` (the iPhone X device tree from the IPSW, plus the Pixel 3's
+2. **Firmware:** with Android booted and root shell available, run
+   `python3 tools/pull-blueline-firmware.py`. Generic GPU, WLAN, Bluetooth, and modem firmware is copied into
+   Git-ignored `work/vendor-fw/blueline/`; per-device calibration and identity partitions are not read or
+   included. This only stages firmware; it does not enable those drivers.
+3. **Wi-Fi daemon (WSL):** with the pinned `ios-flame` checkout beside this repository and an iPhoneOS 16.5 SDK:
+   `FLAME_WIFI_SRC=../ios-flame/phone/wifi IOS_SDKROOT=/path/to/iPhoneOS16.5.sdk sh tools/build-wland.sh`.
+   LLVM's `clang` and `ld64.lld` produce an arm64 iOS Mach-O without local Xcode or macOS.
+4. **Kernel:** push to your fork; the `xnu` workflow builds `kernel.development.sweet` and the `wland` artifact.
+   The workflow uses GitHub's hosted macOS runner because this XNU 8796 build still uses Apple's Xcode toolchain;
+   no local Mac is required.
+5. **Payload and shim:** `tools/mkadt.py` (the iPhone X device tree from the IPSW, plus the Pixel 3's
    CPUs, memory and display), `tools/mkpayload.py KERNEL ADT OUT --cmdline '...'`, then
-   `p2-shim/build.sh PAYLOAD stock/boot.img`. Toolchain: `brew install llvm lld`.
-4. **iOS root:** `sudo tools/mkiosroot.sh OS.dmg SYSTEMOS.dmg APPOS.dmg work/ios-root.img` from the
-   iPhone X 16.7.16 IPSW, then sparse it (`tools/img2simg.py`) and `fastboot flash userdata` (this erases
-   Android's data).
-5. **Boot:** `tools/fbboot.sh p2-shim/out/shim.img`, or flash the shim to `boot_a` and
+   `p2-shim/build.sh PAYLOAD stock/boot.img`. In WSL: `sudo apt-get install clang lld llvm`.
+6. **iOS root:** run the `build-ios-root` workflow with the iPhone X 16.7.16 IPSW URL pinned in the workflow,
+   download its artifact, then sparse it (`tools/img2simg.py`) and `fastboot flash userdata` (this erases
+   Android's data). The workflow uses a hosted runner; no local Mac is required.
+7. **Boot:** `tools/fbboot.sh p2-shim/out/shim.img`, or flash the shim to `boot_a` and
    `fastboot --set-active=a`. For logs, switch to slot B, boot recovery with ADB on, and run
    `tools/phone.sh log`.
+
+The Wi-Fi kernel patches and `wland` source are fetched from the pinned `ios-flame` revision at build time.
+The daemon build is not a radio bring-up: the iOS root still keeps Wi-Fi launch jobs disabled. The modem's
+RMTFS calibration images are per-device data and are intentionally not collected or uploaded; Wi-Fi must not
+be enabled until that dependency and the Pixel 3-specific memory/power settings are verified.
 
 ## Credits
 
@@ -105,7 +120,8 @@ This builds directly on other people's work:
 - [ios-sweet](https://github.com/dipa-studio/ios-sweet) (dipa-studio, MIT): the XNU port this is based on.
   Its patches and its USB driver are fetched at build time.
 - [ios-flame](https://github.com/NWylynko/ios-flame) (Pixel 4, MIT): the USB driver, SMMU handling and USB
-  host tools, and the roadmap for GPU and Wi-Fi.
+  host tools; the WCN3990 Wi-Fi bridge and `wland` build are fetched at a pinned revision. Linux-derived
+  radio code keeps its upstream ISC/GPL-2.0 licensing.
 - [ios-sailfish](https://github.com/joranv1/ios-sailfish) (Pixel 1): generic XNU fixes, GIC SPI support,
   touch-interrupt and performance ideas.
 - [HackiOS](https://github.com/oosexgang/hackios-xnu-kernel) (OOSEX GANG,

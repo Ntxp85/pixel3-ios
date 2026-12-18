@@ -15,6 +15,8 @@ on:
     branches: [master]
     paths:
       - "xnu/**"
+      - "tools/build-wland.sh"
+      - "tools/blueline-wland.patch"
       - ".github/workflows/xnu.yml"
 
 concurrency:
@@ -26,6 +28,8 @@ env:
   DXB_SHA: 663906528d1cd5ea8fde7de6f16de73db9511549
   SWEET_REPO: https://github.com/dipa-studio/ios-sweet
   SWEET_SHA: 4c7cc91ea672b3ec539ad1d45f5c96784aa43f25
+  FLAME_REPO: https://github.com/NWylynko/ios-flame
+  FLAME_SHA: 745c4341af86089efb0df851fa8a27fb8face624
   # ios-sweet patches used: 0001..SWEET_LAST. Through 0059: UFS root (writes
   # only with boot-arg ufsrw=1), AMFI/keystore/watchdog stand-ins, IOSurface
   # and framebuffer services, HID services, iPhone identity. 0060 and later
@@ -62,6 +66,9 @@ jobs:
           git init -q sweet
           git -C sweet fetch -q --depth 1 "$SWEET_REPO" "$SWEET_SHA"
           git -C sweet checkout -q FETCH_HEAD
+          git init -q flame
+          git -C flame fetch -q --depth 1 "$FLAME_REPO" "$FLAME_SHA"
+          git -C flame checkout -q FETCH_HEAD
           : > patch-list.txt
           for f in sweet/xnu/patches/*; do
             n=$(basename "$f"); num=${n%%-*}
@@ -69,6 +76,12 @@ jobs:
             cp "$f" dxb/patches/
             case $n in *.patch) echo "$n" >> patch-list.txt ;; esac
           done
+          f=$(ls flame/xnu/patches/0094-*.patch)
+          cp "$f" dxb/patches/
+          basename "$f" >> patch-list.txt
+          f=$(ls flame/xnu/patches/0102-flame-rpmh-generic.patch)
+          cp "$f" dxb/patches/0095-flame-rpmh-generic.patch
+          echo 0095-flame-rpmh-generic.patch >> patch-list.txt
           for f in xnu/patches/*.sh; do cp "$f" dxb/patches/; done
           for f in xnu/patches/*.patch; do
             cp "$f" dxb/patches/
@@ -85,6 +98,30 @@ jobs:
             echo "$dst" >> patch-list.txt
             i=$((i + 1))
           done
+          python3 - flame/xnu/patches/0123-flame-en0-apple80211-wifid-over-wland.patch \
+              dxb/patches/0300-flame-wifi.patch <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          source, target = map(Path, sys.argv[1:])
+          sections = re.split(r"(?=^diff --git )", source.read_text(), flags=re.MULTILINE)
+          excluded = {
+              "iokit/Kernel/arm/SweetKeyStore.cpp",
+              "iokit/Kernel/arm/SweetSurface.cpp",
+          }
+          kept = []
+          for section in sections:
+              match = re.match(r"diff --git a/(\S+) b/", section)
+              if match and match.group(1) in excluded:
+                  continue
+              kept.append(section)
+          result = "".join(kept)
+          if "bsd/dev/flame_wlan.c" not in result or "redwood_apple80211.c" not in result:
+              raise SystemExit("filtered Wi-Fi patch is incomplete")
+          target.write_text(result)
+          PY
+          echo 0300-flame-wifi.patch >> patch-list.txt
           # libfirehose_kernel is built arm64e-only; the SWEET kernel is plain arm64
           sed -i '' 's/ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"/ARCHS="x86_64 arm64e arm64" VALID_ARCHS="x86_64 arm64e arm64"/' dxb/build.sh
           grep -c 'VALID_ARCHS="x86_64 arm64e arm64"' dxb/build.sh
@@ -106,6 +143,13 @@ jobs:
         working-directory: dxb
         run: bash build.sh 2>&1 | tee ../build.log; exit "${PIPESTATUS[0]}"
 
+      - name: Build WCN3990 userland daemon
+        run: |
+          mkdir -p out
+          FLAME_WIFI_SRC="$GITHUB_WORKSPACE/flame/phone/wifi" \
+            WLAND_OUT="$GITHUB_WORKSPACE/out/wland" sh tools/build-wland.sh
+          file out/wland
+
       - name: Check that every patch was applied
         run: |
           # build.sh skips a patch that does not apply, with only a warning
@@ -121,7 +165,7 @@ jobs:
           mkdir -p out
           cp -R dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
           cp patch-list.txt out/
-          (cd out && shasum -a 256 kernel.* > SHA256SUMS) || true
+          (cd out && shasum -a 256 kernel.* > SHA256SUMS && shasum -a 256 wland >> SHA256SUMS) || true
           ls -la out
 
       - uses: actions/upload-artifact@v4

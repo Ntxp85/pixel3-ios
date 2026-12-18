@@ -553,31 +553,36 @@ was already set. Kernel `0109-blueline-volume-up.patch` reads it as key 1
 `0x41`) waiting for GPI DMA. Touch therefore needs a GPI DMA I2C path (Linux
 `qcom-gpi-dma` + `i2c-qcom-geni` GPI mode).
 
-### Wi-Fi: what it would take (research, nothing built)
+### Wi-Fi: WCN3990 integration status
 
 The Pixel 3's Wi-Fi is the WCN3990 on SDM845's SNOC bus (Linux `ath10k_snoc`).
-Unlike a self-contained PCIe/SDIO chip it needs, in order:
-1. **The modem DSP running**: WLAN firmware is loaded and managed through
-   the modem subsystem (MPSS). That means remoteproc bring-up through
-   TrustZone's PAS (peripheral authentication: signed `modem.mdt`/`.bNN`
-   from the vendor/modem partition, `qcom,msa` memory), plus the
-   `wlan_msa_mem` carve-out.
-2. **QMI over QRTR over GLINK/SMEM** to talk to the WLAN firmware service
-   (`wlfw`) and switch the firmware into mission mode.
-3. **The ath10k data path**: copy engines on SNOC, the WCN3990 IRQs, SMMU
-   context for its DMA.
-4. **The iOS side**: iOS's `wifid` expects Apple's IO80211 family with
-   Apple's Broadcom driver interface; there is no generic Wi-Fi driver to
-   plug a Qualcomm chip into. Scanning/association UI would need a large
-   IO80211-compatible implementation.
+The pinned ios-flame source provides the WCN3990 modem, QMI/QRTR/GLINK,
+ath10k copy-engine, `/dev/pmem`, and Apple80211/en0 bridge layers. The Pixel 3
+port stages its generic PMEM/RPMh kernel patches and the network bridge in
+the XNU workflow, and builds `wland` from WSL using the iPhoneOS SDK and
+`ld64.lld`.
 
-Each of 1-3 is its own driver project on XNU, and 4 is the hardest. ios-sweet
-lists Wi-Fi as its own next big item with no code yet. **The realistic way
-to get networking first is USB**: ios-sweet's 0072-0077 bring up DWC3 USB
-device mode with CDC-ECM (the phone appears as a USB network adapter; sweet
-already pings over it and streams its console log live). SDM845 has DWC3 at
-`0xa600000` like SM7150, with a different PHY (QUSB2 v2 + QMP), so that is a
-much smaller port and would also replace the recovery round-trips for logs.
+The Pixel 3-specific values were checked read-only against its live device
+tree:
+
+| Property | Pixel 3 value |
+| --- | --- |
+| WLAN controller | `qcom,icnss@18800000` |
+| WLAN SMMU stream | `0x40` (not Flame's `0x640`), mask `1` |
+| WLAN firmware MSA | `0x8df00000` + `0x100000` |
+| Modem region | `0x8e000000` + `0x09800000` |
+| Board data | `/vendor/firmware/bdwlan-blueline.bin` |
+
+`tools/blueline-wland.patch` adapts those fixed addresses and the board-data
+name in the pinned `wland` source. The WSL cross-build produces an arm64
+iOS Mach-O. The kernel patch build and a radio boot have not yet been
+verified. The iOS root still denies Wi-Fi launch jobs.
+
+The modem also serves calibration data from the phone's RMTFS partitions
+(`modemst1`, `modemst2`, `fsg`, `fsc`). Those per-device images were not read,
+copied or uploaded. Without them, the modem/WLAN startup cannot be validated;
+the driver must remain disabled until a separately approved local-only
+provisioning path is established.
 
 ## Pixel 3 facts used here
 

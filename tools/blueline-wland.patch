@@ -1,0 +1,23 @@
+diff --git a/wland.c b/wland.c
+--- a/wland.c
++++ b/wland.c
+@@ -359,2 +359,2 @@
+-#define MPSS_PA		0x8dc00000ull	/* flame modem_region */
+-#define MPSS_SIZE	0x0b400000ull
++#define MPSS_PA		0x8e000000ull	/* blueline modem_region */
++#define MPSS_SIZE	0x09800000ull
+diff --git a/wlfw.c b/wlfw.c
+--- a/wlfw.c
++++ b/wlfw.c
+@@ -34 +34 @@
+-#define MSA_PA		0x8bc00000ull	/* pil_wlan_fw_region */
++#define MSA_PA		0x8df00000ull	/* blueline wlan_fw_region */
+@@ -36 +36 @@
+-#define BDF_PATH	"/var/local/fw/modem/bdwlan-flame.bin"
++#define BDF_PATH	"/var/local/fw/modem/bdwlan-blueline.bin"
+diff --git a/radio.c b/radio.c
+--- a/radio.c
++++ b/radio.c
+@@ -72 +72 @@
+-#define WLAN_SID	0x640
++#define WLAN_SID	0x040		/* blueline qcom,icnss iommus */
