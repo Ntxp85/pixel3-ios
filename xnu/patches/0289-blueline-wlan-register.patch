@@ -1,0 +1,30 @@
+diff --git a/bsd/conf/files b/bsd/conf/files
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -116,2 +116,7 @@
+ bsd/dev/sweet_pmem.c			standard
++bsd/dev/redwood_sta.c			standard
++bsd/dev/redwood_net.c			standard
++bsd/dev/redwood_apple80211.c		standard
++bsd/dev/flame_sta.c			standard
++bsd/dev/flame_wlan.c			standard
+ bsd/dev/mem.c				standard
+diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -50,2 +50,3 @@
+ extern void sweet_pmem_init(void);
++extern void flame_wlan_init(void);
+ extern void blueline_keys_init(void);
+@@ -605,2 +605,3 @@
+ 	sweet_pmem_init();
++	flame_wlan_init();
+ 	/* Pixel 3 hardware keys (HID services in iokit/Kernel/arm/hid/SweetHID.cpp). */
+diff --git a/iokit/conf/files.arm64 b/iokit/conf/files.arm64
+--- a/iokit/conf/files.arm64
++++ b/iokit/conf/files.arm64
+@@ -9,2 +9,4 @@
+ # SWEET device-tree platform (empty translation unit on other boards)
++iokit/Kernel/arm/MiniIONetworkStack.cpp                          optional iokitcpp
++iokit/Kernel/arm/RedwoodWLAN.cpp                                 optional iokitcpp
+ iokit/Kernel/arm/SweetPlatformExpert.cpp                         optional iokitcpp

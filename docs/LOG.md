@@ -575,8 +575,16 @@ tree:
 
 `tools/blueline-wland.patch` adapts those fixed addresses and the board-data
 name in the pinned `wland` source. The WSL cross-build produces an arm64
-iOS Mach-O. The kernel patch build and a radio boot have not yet been
-verified. The iOS root still denies Wi-Fi launch jobs.
+iOS Mach-O. The XNU workflow now extracts only the required PMEM/RPMh and
+Wi-Fi source hunks, avoiding Flame's unrelated file-list and IOKit changes.
+The adapted patches apply to the pinned XNU test tree, and the WLAND board
+patch passes a dry-run against its pinned sources. No kernel or daemon build
+or radio boot has been verified. The iOS root still denies Wi-Fi launch jobs.
+
+The Pixel 3 DT confirms the WLAN supply rails, but the RPMh RSC/TCS MMIO base
+addresses used by the imported helper have not been independently confirmed
+on this device. Keep Wi-Fi disabled until that mapping is verified. Per-device
+RMTFS calibration partitions remain unread and untouched.
 
 The modem also serves calibration data from the phone's RMTFS partitions
 (`modemst1`, `modemst2`, `fsg`, `fsc`). Those per-device images were not read,

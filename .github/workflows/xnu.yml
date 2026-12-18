@@ -46,7 +46,7 @@ env:
   SAILFISH_REPO: https://github.com/joranv1/ios-sailfish
   SAILFISH_SHA: ce637521bacc06fab5cc29cf144febee2fca9ff8
   SAILFISH_PATCHES: "0082 0086 0101 0104 0110 0139 0152 0153 0165"
-  MACOS_VERSION: "13.5"			# xnu-8796.141.3, the iOS 16 generation
+  MACOS_VERSION: "13.5" # xnu-8796.141.3, the iOS 16 generation
   KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
   MACHINE_CONFIG: SWEET
 
@@ -76,12 +76,6 @@ jobs:
             cp "$f" dxb/patches/
             case $n in *.patch) echo "$n" >> patch-list.txt ;; esac
           done
-          f=$(ls flame/xnu/patches/0094-*.patch)
-          cp "$f" dxb/patches/
-          basename "$f" >> patch-list.txt
-          f=$(ls flame/xnu/patches/0102-flame-rpmh-generic.patch)
-          cp "$f" dxb/patches/0095-flame-rpmh-generic.patch
-          echo 0095-flame-rpmh-generic.patch >> patch-list.txt
           for f in xnu/patches/*.sh; do cp "$f" dxb/patches/; done
           for f in xnu/patches/*.patch; do
             cp "$f" dxb/patches/
@@ -98,6 +92,51 @@ jobs:
             echo "$dst" >> patch-list.txt
             i=$((i + 1))
           done
+          python3 - flame/xnu/patches/0094-flame-pmem-files-read.patch \
+              sweet/xnu/patches/0062-sweet-touch-power-battery.patch \
+              flame/xnu/patches/0102-flame-rpmh-generic.patch \
+              dxb/patches/0290-blueline-pmem-rpmh-sources.patch \
+              dxb/patches/0291-blueline-rpmh-generic.patch <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          pmem_patch, sweet_rpmh_patch, rpmh_patch, sources_out, rpmh_out = map(Path, sys.argv[1:])
+
+          def section_for(patch_path, target_path, new_file=None):
+              text = patch_path.read_text()
+              has_git_headers = re.search(r"^diff --git ", text, flags=re.MULTILINE)
+              marker = r"(?=^diff --git )" if has_git_headers else r"(?=^--- )"
+              sections = re.split(marker, text, flags=re.MULTILINE)
+              matches = []
+              for section in sections:
+                  match = re.match(r"diff --git a/(\S+) b/", section)
+                  if match is None:
+                      match = re.match(r"--- (?:a/|/dev/null\n\+\+\+ b/)(\S+)", section)
+                  if match and match.group(1) == target_path:
+                      matches.append(section)
+              if len(matches) != 1:
+                  raise SystemExit(f"expected one {target_path} section in {patch_path}")
+              section = matches[0]
+              if new_file is not None:
+                  is_new = bool(re.search(r"^--- /dev/null$", section, flags=re.MULTILINE))
+                  if is_new != new_file:
+                      raise SystemExit(f"unexpected file mode for {target_path} in {patch_path}")
+              return section.rstrip() + "\n"
+
+          source_sections = [
+              section_for(sweet_rpmh_patch, "bsd/dev/sweet_rpmh.c", new_file=True),
+              section_for(pmem_patch, "bsd/dev/sweet_pmem.c", new_file=True),
+          ]
+          sources_out.write_text("\n".join(source_sections))
+          rpmh_sections = [
+              section_for(rpmh_patch, "bsd/dev/sweet_pmem.c", new_file=False),
+              section_for(rpmh_patch, "bsd/dev/sweet_rpmh.c", new_file=False),
+          ]
+          rpmh_out.write_text("\n".join(rpmh_sections))
+          PY
+          echo 0290-blueline-pmem-rpmh-sources.patch >> patch-list.txt
+          echo 0291-blueline-rpmh-generic.patch >> patch-list.txt
           python3 - flame/xnu/patches/0123-flame-en0-apple80211-wifid-over-wland.patch \
               dxb/patches/0300-flame-wifi.patch <<'PY'
           import re
@@ -107,18 +146,43 @@ jobs:
           source, target = map(Path, sys.argv[1:])
           sections = re.split(r"(?=^diff --git )", source.read_text(), flags=re.MULTILINE)
           excluded = {
+              "bsd/conf/files",
+              "bsd/dev/sweet_ufs.c",
+              "iokit/conf/files.arm64",
+              "iokit/Kernel/IOService.cpp",
+              "iokit/Kernel/IOStartIOKit.cpp",
               "iokit/Kernel/arm/SweetKeyStore.cpp",
               "iokit/Kernel/arm/SweetSurface.cpp",
           }
           kept = []
+          kept_paths = set()
           for section in sections:
               match = re.match(r"diff --git a/(\S+) b/", section)
+              if match is None:
+                  continue
               if match and match.group(1) in excluded:
                   continue
+              if match:
+                  if "new file mode 100644" not in section:
+                      raise SystemExit(f"unexpected non-source Wi-Fi hunk: {match.group(1)}")
+                  kept_paths.add(match.group(1))
               kept.append(section)
           result = "".join(kept)
-          if "bsd/dev/flame_wlan.c" not in result or "redwood_apple80211.c" not in result:
-              raise SystemExit("filtered Wi-Fi patch is incomplete")
+          expected = {
+              "bsd/dev/flame_sta.c",
+              "bsd/dev/flame_wlan.c",
+              "bsd/dev/redwood_apple80211.c",
+              "bsd/dev/redwood_net.c",
+              "bsd/dev/redwood_sta.c",
+              "bsd/sys/flame_wlan.h",
+              "bsd/sys/redwood_input.h",
+              "bsd/sys/redwood_net.h",
+              "bsd/sys/redwood_sta.h",
+              "iokit/Kernel/arm/MiniIONetworkStack.cpp",
+              "iokit/Kernel/arm/RedwoodWLAN.cpp",
+          }
+          if kept_paths != expected:
+              raise SystemExit(f"unexpected Wi-Fi source set: {sorted(kept_paths)}")
           target.write_text(result)
           PY
           echo 0300-flame-wifi.patch >> patch-list.txt

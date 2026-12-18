@@ -21,3 +21,20 @@ diff --git a/radio.c b/radio.c
 @@ -72 +72 @@
 -#define WLAN_SID	0x640
 +#define WLAN_SID	0x040		/* blueline qcom,icnss iommus */
+diff --git a/wland.c b/wland.c
+--- a/wland.c
++++ b/wland.c
+@@ -121,5 +121,5 @@
+ /*
+- * The WLAN supplies (icnss in the stock DT: vdd-cx-mx, vdd-1.8-xo, vdd-1.3-rfa, vdd-3.3-ch0), RPMh VRM
+- * votes as Linux qcom-rpmh-regulator: voltage (mV) at 0, enable at 4, mode at 8 (PMIC5 LDO HPM = 7).
+- * Without them the WLAN firmware takes an exception once calibration starts (after the cal report).
++ * Blueline's live ICNSS DT maps its supplies to the RPMh rails: ldoa5 at 0.8 V,
++ * ldoa17 at 1.3 V, ldoa7 at 1.8 V, and ldoa25 at 3.3 V.
++ * Votes use the qcom-rpmh-regulator voltage, mode and enable registers.
+  */
+@@ -130,3 +130,3 @@
+	static const struct { const char *res; uint32_t mv; } ldo[] = {
+-		{ "ldoa1", 752 }, { "ldoa7", 1800 }, { "ldoc2", 1304 }, { "ldoc11", 3104 },
++		{ "ldoa5", 800 }, { "ldoa7", 1800 }, { "ldoa17", 1300 }, { "ldoa25", 3300 },
+	};
