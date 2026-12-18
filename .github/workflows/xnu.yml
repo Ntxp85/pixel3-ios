@@ -155,8 +155,11 @@ jobs:
           file out/wland
 
       - name: Check that every patch was applied
+        if: always()
         run: |
           # build.sh skips a patch that does not apply, with only a warning
+          test -f patch-list.txt
+          test -f build.log
           missing=0
           while read -r p; do
             grep -q "Applying patch: .*/$p" build.log || { echo "NOT APPLIED: $p"; missing=1; }

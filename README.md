@@ -58,7 +58,7 @@ ABL (Google's bootloader, unlocked)
 | `p2-shim/` | The shim ABL boots, which carries the XNU payload; QEMU test |
 | `p3-input/` | Input probe: SPMI keys, touch (bit-banged I2C, RPMh LDO vote, FTM5 start-up), GPI/SMMU experiments |
 | `common/` | Shared start-up, framebuffer console, FDT and build code |
-| `xnu/patches/` | Our kernel patches (0100-0122) on top of ios-sweet's |
+| `xnu/patches/` | Our kernel patches (0100-0123) on top of ios-sweet's |
 | `.github/workflows/xnu.yml` | Builds the kernel on GitHub's macOS runners: fetches ios-sweet, ios-sailfish and ios-flame code at pinned commits and applies ours |
 | `tools/` | Device tree (`mkadt.py`) and payload, boot images, the iOS root (`mkiosroot.sh`, `iosroot-tweaks.py`), sparse diffs (`simgdiff.py`), phone access (`phone.sh`, `fbboot.sh`), preference fixes, USB tools |
 | `dtb/` | The mainline blueline DTB used by the first probes |
@@ -80,6 +80,7 @@ ABL (Google's bootloader, unlocked)
 | 0115 | iPhone X frame scaled to fit the panel; touch mapped to match |
 | 0117 | Breaks user fault loops caused by stale table-walk entries (the cause of the 8-core boot stalls) |
 | 0119, 0120 | Static battery registered as AppleSmartBattery |
+| 0123 | Xcode 16.4 IIG compatibility: add XNU 8796's missing kernel-only `IORPC.kernelContent` field |
 | Wi-Fi (pinned ios-flame patches) | `/dev/pmem`, generic RPMh access, Apple80211/en0 bridge and WCN3990 daemon build; radio bring-up remains disabled |
 
 ## Building and running (WSL + GitHub)
@@ -96,7 +97,7 @@ Rough outline; [docs/LOG.md](docs/LOG.md) has the details and the reasons.
    `FLAME_WIFI_SRC=../ios-flame/phone/wifi IOS_SDKROOT=/path/to/iPhoneOS16.5.sdk sh tools/build-wland.sh`.
    LLVM's `clang` and `ld64.lld` produce an arm64 iOS Mach-O without local Xcode or macOS.
 4. **Kernel:** push to your fork; the `xnu` workflow builds `kernel.development.sweet` and the `wland` artifact.
-   The workflow uses GitHub's hosted macOS runner because this XNU 8796 build still uses Apple's Xcode toolchain;
+   The workflow uses GitHub's hosted macOS runner with Xcode 16.4 because this XNU 8796 build still uses Apple's Xcode toolchain;
    no local Mac is required.
 5. **Payload and shim:** `tools/mkadt.py` (the iPhone X device tree from the IPSW, plus the Pixel 3's
    CPUs, memory and display), `tools/mkpayload.py KERNEL ADT OUT --cmdline '...'`, then
