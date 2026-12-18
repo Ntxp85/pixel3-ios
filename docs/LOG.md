@@ -574,12 +574,10 @@ tree:
 | Board data | `/vendor/firmware/bdwlan-blueline.bin` |
 
 `tools/blueline-wland.patch` adapts those fixed addresses and the board-data
-name in the pinned `wland` source. The WSL cross-build produces an arm64
-iOS Mach-O. The XNU workflow now extracts only the required PMEM/RPMh and
-Wi-Fi source hunks, avoiding Flame's unrelated file-list and IOKit changes.
-The adapted patches apply to the pinned XNU test tree, and the WLAND board
-patch passes a dry-run against its pinned sources. No kernel or daemon build
-or radio boot has been verified. The iOS root still denies Wi-Fi launch jobs.
+name in the pinned `wland` source. The XNU workflow extracts only the required
+PMEM/RPMh and Wi-Fi source hunks, avoiding Flame's unrelated file-list and
+IOKit changes. The adapted patches apply to the pinned XNU test tree, and the
+WLAND board patch passes a dry-run against its pinned sources.
 
 The Pixel 3 DT confirms the WLAN supply rails, but the RPMh RSC/TCS MMIO base
 addresses used by the imported helper have not been independently confirmed
@@ -591,6 +589,28 @@ The modem also serves calibration data from the phone's RMTFS partitions
 copied or uploaded. Without them, the modem/WLAN startup cannot be validated;
 the driver must remain disabled until a separately approved local-only
 provisioning path is established.
+
+### WCN3990 build and RAM-boot (2026-12-18)
+
+GitHub Actions run [50331417509](https://github.com/Ntxp85/pixel3-ios/actions/runs/50331417509)
+completed successfully. It built the XNU kernel and the arm64 `wland` daemon;
+the log shows 0288, 0289, 0290, 0291 and 0300 applied. SHA-256:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `kernel.development.sweet` | `bc85d110e63c8e93b1ef48b502ae6e8f5a2c59ab488d04955634e590164248fa` |
+| `wland` | `42f135d0b44fb01a1ed7885a2936bf9378fe0098899139dee61f986d1ace63ad` |
+| RAM shim | `8fd8f779cc1ae6d2cad7681c7226f19b5b8729ac7406ca4195892af9783414a5` |
+
+The shim reused a read-only copy of `boot_a` and was sent with `fastboot boot`
+only; no boot partition was flashed. Its ADT did not include `--iphone`
+because the D22AP DeviceTree input was unavailable. The command line set
+`sweetwifid=0` because the Pixel 3 RPMh RSC/TCS addresses remain unverified and
+the per-device RMTFS calibration data was not accessed. It also set
+`ufsrw=1 rootrw=1`, so userdata could be modified if XNU mounted it.
+Fastboot reported `Booting OKAY`, then the phone disappeared from ADB and
+fastboot. The host could not confirm the GUI or kernel log; Wi-Fi radio
+operation was not tested. The iOS root still denies Wi-Fi launch jobs.
 
 ### Xcode 16.4 build and RAM-boot attempt (2026-12-18)
 
