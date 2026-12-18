@@ -31,7 +31,8 @@ partition.
 working on the phone), the removable system apps and wallpapers after migration.
 **Known issue:** the power button locks the phone, but the panel is never switched off: it keeps showing
 the last frame (ios-sweet's 0079 display-power patch is the likely fix).
-**Not working yet:** GPU / Metal, Wi-Fi (kernel bridge and daemon build are in progress; the radio is not enabled),
+**Not working yet:** GPU / Metal, Wi-Fi (the daemon builds, but the kernel bridge patch set does not currently
+apply to the pinned ios-sweet source; the radio is not enabled),
 real battery readings, the RTC (time of day), audio, camera,
 Bluetooth, cellular, sensors, Face ID / SEP.
 
@@ -81,7 +82,7 @@ ABL (Google's bootloader, unlocked)
 | 0117 | Breaks user fault loops caused by stale table-walk entries (the cause of the 8-core boot stalls) |
 | 0119, 0120 | Static battery registered as AppleSmartBattery |
 | 0123 | Xcode 16.4 IIG compatibility: add XNU 8796's missing kernel-only `IORPC.kernelContent` field |
-| Wi-Fi (pinned ios-flame patches) | `/dev/pmem`, generic RPMh access, Apple80211/en0 bridge and WCN3990 daemon build; radio bring-up remains disabled |
+| Wi-Fi (experimental) | WCN3990 daemon builds; pinned ios-flame kernel patches currently fail against ios-sweet, so the bridge is not in the kernel and radio bring-up remains disabled |
 
 ## Building and running (WSL + GitHub)
 
@@ -110,7 +111,9 @@ Rough outline; [docs/LOG.md](docs/LOG.md) has the details and the reasons.
    `tools/phone.sh log`.
 
 The Wi-Fi kernel patches and `wland` source are fetched from the pinned `ios-flame` revision at build time.
-The daemon build is not a radio bring-up: the iOS root still keeps Wi-Fi launch jobs disabled. The modem's
+The kernel bridge patches currently fail to apply against the pinned `ios-sweet` tree; the XNU workflow's
+patch check rejects that build. A successful `wland` build alone does not mean Wi-Fi is integrated. The iOS
+root still keeps Wi-Fi launch jobs disabled. The modem's
 RMTFS calibration images are per-device data and are intentionally not collected or uploaded; Wi-Fi must not
 be enabled until that dependency and the Pixel 3-specific memory/power settings are verified.
 

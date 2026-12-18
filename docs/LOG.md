@@ -584,6 +584,27 @@ copied or uploaded. Without them, the modem/WLAN startup cannot be validated;
 the driver must remain disabled until a separately approved local-only
 provisioning path is established.
 
+### Xcode 16.4 build and RAM-boot attempt (2026-12-18)
+
+`0123-xcode16-iig-iorpc-kernelcontent.patch` adds the kernel-only field that
+Xcode 16.4's IIG-generated code expects in `IORPC`. The field matches the
+newer public XNU header; the XNU 8796 kernel then compiled successfully in
+GitHub Actions run [50242524160](https://github.com/Ntxp85/pixel3-ios/actions/runs/50242524160)
+at commit `9c9e82a`. `wland` also compiled. The workflow correctly failed its
+patch check: the pinned Flame PMEM, RPMh and Wi-Fi patches (build-list names
+0094, 0095 and 0300) do not apply to the pinned ios-sweet source, so the
+produced kernel does **not** contain the WCN3990 bridge. GPU/Metal and
+Bluetooth remain unimplemented.
+
+The kernel artifact's SHA-256 was verified as
+`1e8b991171b78447c18220c1a316964489eaaf61fbf23872590dc7627c0ac626`.
+It was packaged with the prepared 11,132-byte blueline ADT and booted via
+`fastboot boot` only; no partition was flashed. Fastboot accepted the shim
+(`Booting OKAY`), then the phone disappeared from ADB/fastboot and did not
+re-enumerate as a USB device. The host therefore could not verify the display
+or confirm that the iOS GUI appeared, and no kernel log was retrieved. Treat
+this as a boot attempt, not a confirmed GUI boot.
+
 ## Pixel 3 facts used here
 
 | What | Value | Source |
