@@ -605,6 +605,24 @@ re-enumerate as a USB device. The host therefore could not verify the display
 or confirm that the iOS GUI appeared, and no kernel log was retrieved. Treat
 this as a boot attempt, not a confirmed GUI boot.
 
+### HFS+ root mount failure (2026-12-18)
+
+The follow-up screen photo shows `BSD root: ufsroot0, major 1, minor 0`,
+followed by `unknown Volume Signature : 9194` and
+`hfs_mountfs ... error=22`; the root mount then fails with errno 19. The
+kernel finds the UFS root device, but the bytes it reads as the HFS+ volume
+header are not the HFS+ signature (`H+`, bytes `48 2b`). This is earlier than
+launchd and cannot be fixed by changing the GUI or Wi-Fi drivers.
+
+A second RAM-only boot with `sweetusb=2` was accepted by fastboot, but the
+phone did not enumerate as ADB, fastboot, or a new USB network adapter, so
+the host could not read the previous boot log or inspect `userdata`. No
+partition was flashed. The remaining possibilities are incorrect/corrupted
+HFS+ data on `userdata` or a UFS read/offset issue; changing the UFS driver
+without reading the on-device header would be speculative. Next diagnostic:
+in Lineage Recovery, read `userdata` without writing and verify the HFS+
+signature at byte offset 1024 before considering any root-image restoration.
+
 ## Pixel 3 facts used here
 
 | What | Value | Source |
