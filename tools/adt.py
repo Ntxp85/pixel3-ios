@@ -104,20 +104,40 @@ def _der(buf, off):
 
 
 def _lzfse_decode(data):
-    """Decode an LZFSE ("bvx2") stream with macOS's libcompression."""
+    """Decode an LZFSE ("bvx2") stream with the platform's LZFSE library."""
     import ctypes
     import ctypes.util
-    lib = ctypes.CDLL(ctypes.util.find_library('compression'))
-    fn = lib.compression_decode_buffer
-    fn.restype = ctypes.c_size_t
-    fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
-                   ctypes.c_void_p, ctypes.c_int]
     cap = max(1 << 20, 32 * len(data))
     dst = ctypes.create_string_buffer(cap)
-    n = fn(dst, cap, data, len(data), None, 0x801)	# COMPRESSION_LZFSE
-    if not n or n == cap:
-        raise ValueError('LZFSE decode failed')
-    return dst.raw[:n]
+    src = ctypes.create_string_buffer(data)
+    compression = ctypes.util.find_library('compression')
+    if compression:
+        try:
+            lib = ctypes.CDLL(compression)
+            fn = lib.compression_decode_buffer
+        except (OSError, AttributeError):
+            pass
+        else:
+            fn.restype = ctypes.c_size_t
+            fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
+                           ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
+            n = fn(dst, cap, src, len(data), None, 0x801)	# COMPRESSION_LZFSE
+            if not n or n == cap:
+                raise ValueError('LZFSE decode failed')
+            return dst.raw[:n]
+
+    lzfse = ctypes.util.find_library('lzfse')
+    if lzfse:
+        lib = ctypes.CDLL(lzfse)
+        fn = lib.lzfse_decode_buffer
+        fn.restype = ctypes.c_size_t
+        fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
+                       ctypes.c_size_t, ctypes.c_void_p]
+        n = fn(dst, cap, src, len(data), None)
+        if not n or n == cap:
+            raise ValueError('LZFSE decode failed')
+        return dst.raw[:n]
+    raise RuntimeError('LZFSE decoder unavailable; install liblzfse-dev on Linux')
 
 
 def load(path):

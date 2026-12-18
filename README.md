@@ -100,7 +100,7 @@ Rough outline; [docs/LOG.md](docs/LOG.md) has the details and the reasons.
    no local Mac is required.
 5. **Payload and shim:** `tools/mkadt.py` (the iPhone X device tree from the IPSW, plus the Pixel 3's
    CPUs, memory and display), `tools/mkpayload.py KERNEL ADT OUT --cmdline '...'`, then
-   `p2-shim/build.sh PAYLOAD stock/boot.img`. In WSL: `sudo apt-get install clang lld llvm`.
+   `p2-shim/build.sh PAYLOAD stock/boot.img`. In WSL: `sudo apt-get install clang lld llvm liblzfse-dev`.
 6. **iOS root:** run the `build-ios-root` workflow with the iPhone X 16.7.16 IPSW URL pinned in the workflow,
    download its artifact, then sparse it (`tools/img2simg.py`) and `fastboot flash userdata` (this erases
    Android's data). The workflow uses a hosted runner; no local Mac is required.
